@@ -1,0 +1,127 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Apartment Manager</title>
+<style>:root{--bg:#f6f7f9;--c:#fff;--t:#1d2430;--m:#667085;--a:#2f5bea;--b:#dde1e8}@media(prefers-color-scheme:dark){:root{--bg:#14171c;--c:#1d2229;--t:#e8ebf0;--m:#9aa3b2;--a:#7c9bff;--b:#323a45}}
+*{box-sizing:border-box}body{margin:0;font:15px system-ui,sans-serif;background:var(--bg);color:var(--t)}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 16px;background:var(--c);border-bottom:1px solid var(--b)}
+nav{display:flex;flex-wrap:wrap;gap:4px;flex:1}nav a{padding:6px 10px;border-radius:6px;color:var(--t);text-decoration:none}nav a.on{background:var(--a);color:#fff}
+main{max-width:1100px;margin:0 auto;padding:16px}section,.card{background:var(--c);border:1px solid var(--b);border-radius:10px;padding:14px;margin-bottom:16px}
+h2,h3,h4{margin:0 0 10px}.w{overflow-x:auto}table{border-collapse:collapse;width:100%;margin-bottom:10px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--b);white-space:nowrap}th{color:var(--m);font-weight:600}
+button{font:inherit;padding:6px 12px;border-radius:6px;border:1px solid var(--b);background:var(--c);color:var(--t);cursor:pointer}form button:not([type]),button.p{background:var(--a);color:#fff;border-color:var(--a)}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:10px}label{display:flex;flex-direction:column;gap:3px;color:var(--m);font-size:13px}
+input,select{font:inherit;padding:7px;border:1px solid var(--b);border-radius:6px;background:var(--bg);color:var(--t)}input[type=checkbox]{width:20px;height:20px}
+.err{color:#d92d20}.m{color:var(--m)}.badge{background:var(--a);color:#fff;border-radius:99px;padding:2px 10px;font-size:13px}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px}
+.stats b{display:block;font-size:26px}.low{color:#d92d20}#login{max-width:340px;margin:12vh auto;padding:0 16px}#login input{width:100%;margin-bottom:10px}
+</style></head><body>
+<div id="login" hidden><div class="card"><h2>Apartment Manager</h2><form id="lf"><label>Email<input name="email" type="email" required autocomplete="username"></label><br><label>Password<input name="password" type="password" required autocomplete="current-password"></label><br><button>Sign in</button><p class="err" id="le"></p></form></div></div>
+<div id="app" hidden><header><b>Apartment Manager</b><nav id="nav"></nav><span class="badge" id="rb"></span><span class="m" id="em"></span><button id="so">Sign out</button></header><main id="main"></main></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const sb=supabase.createClient('https://keunoljsaoukpmaqpowz.supabase.co'.trim(),'sb_publishable_WNw37p2sR1yP--F_WwEhOg_REZ3-ccH'.trim(),{db:{schema:'apt_mgmt'}});
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),today=new Date().toISOString().slice(0,10),$f=n=>'$'+(+n).toFixed(2);
+let S={},main=$('#main');
+const TL=(t,c,f)=>{let q=sb.from(t).select(c);if(f)q=f(q);return q.then(r=>{if(r.error)throw r.error;return r.data})};
+const T=(h,rows,act)=>`<div class="w"><table><tr>${h.map(x=>`<th>${x}</th>`).join('')}${act?'<th></th>':''}</tr>${rows.length?rows.map((r,i)=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}${act?`<td>${act(i)}</td>`:''}</tr>`).join(''):'<tr><td class="m">None</td></tr>'}</table></div>`;
+const out=x=>typeof x=='string'?main.insertAdjacentHTML('beforeend',x):main.append(x);
+const O=(rows,f)=>()=>rows.map(r=>[r.id,f(r)]),E=a=>()=>a.map(x=>[x,x]);
+const nm=r=>r.first_name+' '+r.last_name,by=(a,k='id')=>Object.fromEntries(a.map(x=>[x[k],x]));
+const fld=(f,v)=>{const r=f.req?'required':'';let i;
+if(f.t=='sel')i=`<select name="${f.k}" ${r}>${f.req?'':'<option value="">—</option>'}${f.o().map(([a,b])=>`<option value="${esc(a)}"${a==v?' selected':''}>${esc(b)}</option>`).join('')}</select>`;
+else if(f.t=='chk')i=`<input type="checkbox" name="${f.k}" ${v?'checked':''}>`;
+else i=`<input name="${f.k}" type="${f.t||'text'}" ${f.t=='number'?'step="any"':''} value="${esc(v??'')}" ${r}>`;
+return `<label>${f.l}${i}</label>`};
+function mkForm(c,row){const f=document.createElement('form');
+f.innerHTML=`<h4>${row?'Edit':'Add'}</h4><div class="g">${c.fields.filter(x=>!(row&&x.add)).map(x=>fld(x,row?row[x.k]:x.d)).join('')}</div><button>Save</button> <button type="button" data-x="1">Cancel</button> <span class="err"></span>`;
+f.querySelector('[data-x]').onclick=()=>f.remove();
+f.onsubmit=async e=>{e.preventDefault();const p={};
+for(const x of c.fields){if(row&&x.add)continue;const el=f.elements[x.k];let v=x.t=='chk'?el.checked:el.value;if(v==='')v=null;else if(x.t=='number')v=+v;p[x.k]=v}
+let q=sb.from(c.t);if(row){q=q.update(p);(c.pk||['id']).forEach(k=>q=q.eq(k,row[k]))}else q=q.insert({...p,...c.fixed});
+const r=await q;if(r.error){f.querySelector('.err').textContent=r.error.message;return}go()};return f}
+function crud(title,c){const s=document.createElement('section');
+s.innerHTML=`<h3>${title}</h3>`+T(c.h,c.rows.map(c.cells),i=>`<button data-i="${i}">Edit</button>`)+'<div class="f"></div><button data-a="1" class="p">+ Add</button>';
+const f=s.querySelector('.f'),open=r=>{f.innerHTML='';f.append(mkForm(c,r))};
+s.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.a)open(null);else if(b.dataset.i!=null)open(c.rows[b.dataset.i])};return s}
+
+/* ---------- auth ---------- */
+const roleOf=t=>{try{return JSON.parse(atob(t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).role}catch{return null}};
+$('#lf').onsubmit=async e=>{e.preventDefault();$('#le').textContent='';const f=e.target,{error}=await sb.auth.signInWithPassword({email:f.email.value.trim(),password:f.password.value});
+if(error){$('#le').textContent=/invalid|credentials/i.test(error.message)?'Incorrect email or password.':error.message;return}start()};
+$('#so').onclick=async()=>{await sb.auth.signOut();S={};$('#app').hidden=true;$('#login').hidden=false;main.innerHTML=''};
+async function start(){const{data}=await sb.auth.getSession();const ss=data.session;
+if(!ss){$('#app').hidden=true;$('#login').hidden=false;return}
+const role=roleOf(ss.access_token);
+if(role!='apt_admin'&&role!='apt_resident'){await sb.auth.signOut();$('#le').textContent='This account has no apartment role.';$('#app').hidden=true;$('#login').hidden=false;return}
+S={role,uid:ss.user.id};$('#login').hidden=true;$('#app').hidden=false;
+$('#rb').textContent=role=='apt_admin'?'Admin':'Resident';$('#em').textContent=ss.user.email;
+const nav=role=='apt_admin'?[['home','Home'],['edit','Add / Edit'],['dash','Dashboard']]:[['home','Home'],['clean','Cleaning'],['food','Food & Shopping'],['fin','Finances'],['sup','Supplies']];
+S.nav=nav;S.pg=nav.find(n=>'#'+n[0]==location.hash)?location.hash.slice(1):'home';
+if(role=='apt_resident'){try{S.apt=(await TL('apartment','id,name,address'))[0];S.me=(await TL('roommate','id,room_id,first_name,last_name',q=>q.eq('user_id',S.uid)))[0]}catch(e){}
+if(!S.apt||!S.me){main.innerHTML='<p class="err">No roommate record is linked to this account yet.</p>';nav.length=0}}
+go()}
+window.onhashchange=()=>{if(S.nav&&S.nav.some(n=>'#'+n[0]==location.hash)){S.pg=location.hash.slice(1);go()}};
+async function go(){$('#nav').innerHTML=S.nav.map(n=>`<a href="#${n[0]}" class="${n[0]==S.pg?'on':''}">${n[1]}</a>`).join('');
+if(!S.nav.length)return;main.innerHTML='<p class="m">Loading…</p>';
+try{const h=(S.role=='apt_admin'?A:R)[S.pg];main.innerHTML='';await h()}catch(e){main.innerHTML=`<p class="err">${esc(e.message)}</p>`}}
+
+/* ---------- admin ---------- */
+const AC=()=>Promise.all([TL('apartment','id,name,address'),TL('room','id,apartment_id,room_type,description'),TL('roommate','id,room_id,first_name,last_name,phone,email,move_in_date,move_out_date'),TL('supply','id,apartment_id,name,category,quantity_in_stock,unit,minimum_quantity'),TL('inventory_transaction','id,supply_id,roommate_id,transaction_date,type,quantity_changed,notes')]);
+const A={
+async home(){const[ap,rm,rr,su,tx]=await AC(),sm=by(su),rn=by(rr,'room_id');out('<h2>Apartments</h2>');
+for(const a of ap){const rs=rm.filter(r=>r.apartment_id==a.id),ss=su.filter(s=>s.apartment_id==a.id),ts=tx.filter(t=>sm[t.supply_id]?.apartment_id==a.id);
+out(`<section><h3>${esc(a.name)}</h3><p class="m">${esc(a.address)}</p><h4>Rooms &amp; roommates</h4>${T(['Room','Description','Roommates'],rs.map(r=>[r.room_type,r.description,rr.filter(x=>x.room_id==r.id).map(nm).join(', ')||'—']))}
+<h4>Current supplies</h4>${T(['Supply','Category','In stock','Unit','Minimum'],ss.map(s=>[s.name,s.category,s.quantity_in_stock,s.unit,s.minimum_quantity??'—']))}
+<h4>Inventory transactions</h4>${T(['Date','Supply','Type','Change','Notes'],ts.map(t=>[t.transaction_date,sm[t.supply_id].name,t.type,t.quantity_changed,t.notes]))}</section>`)}
+if(!ap.length)out('<p class="m">No apartments.</p>')},
+async edit(){const[ap,rm,rr]=await AC(),ab=by(ap),rb=by(rm);
+const cf={apartment:{t:'apartment',rows:ap,lab:a=>a.name,fields:[{k:'name',l:'Name',req:1},{k:'address',l:'Address',req:1}]},
+room:{t:'room',rows:rm,lab:r=>ab[r.apartment_id]?.name+' — '+r.room_type,fields:[{k:'apartment_id',l:'Apartment',t:'sel',o:O(ap,a=>a.name),req:1},{k:'room_type',l:'Room type',t:'sel',o:E(['kitchen','bedroom','bathroom','living room','laundry room','other']),req:1},{k:'description',l:'Description'}]},
+roommate:{t:'roommate',rows:rr,lab:nm,fields:[{k:'user_id',l:'Login user ID (uuid from Supabase Auth)',req:1,add:1},{k:'room_id',l:'Room',t:'sel',o:O(rm,r=>ab[r.apartment_id]?.name+' — '+r.room_type+(r.description?' ('+r.description+')':'')),req:1},{k:'first_name',l:'First name',req:1},{k:'last_name',l:'Last name',req:1},{k:'phone',l:'Phone',req:1},{k:'email',l:'Email',t:'email',req:1},{k:'move_in_date',l:'Move-in date',t:'date',req:1},{k:'move_out_date',l:'Move-out date',t:'date'}]}};
+const s=document.createElement('section');s.innerHTML=`<h3>Add or edit a record</h3><div class="g"><label>Action<select id="m"><option value="add">Add new</option><option value="edit">Edit existing</option></select></label><label>Type<select id="ty"><option value="apartment">Apartment</option><option value="room">Room</option><option value="roommate">Roommate</option></select></label><label id="pl" hidden>Record<select id="pk"></select></label></div><div id="fm"></div>`;out(s);
+const draw=()=>{const c=cf[s.querySelector('#ty').value],ed=s.querySelector('#m').value=='edit',pl=s.querySelector('#pl'),pk=s.querySelector('#pk');pl.hidden=!ed;
+if(ed){if(!pk.dataset.t||pk.dataset.t!=c.t){pk.dataset.t=c.t;pk.innerHTML=c.rows.map((r,i)=>`<option value="${i}">${esc(c.lab(r))}</option>`).join('')}}else pk.dataset.t='';
+const fm=s.querySelector('#fm');fm.innerHTML='';if(ed&&!c.rows.length){fm.textContent='Nothing to edit yet.';return}fm.append(mkForm(c,ed?c.rows[pk.value]:null))};
+s.querySelectorAll('select').forEach(x=>x.onchange=draw);draw()},
+async dash(){const[ap,rm,rr,su,tx]=await AC(),cur=rr.filter(r=>!r.move_out_date||r.move_out_date>=today),n=ap.length||1,cnt=(a,k)=>{const o={};a.forEach(x=>o[x[k]]=(o[x[k]]||0)+1);return Object.entries(o).map(([a,b])=>[a,b])};
+const low=su.filter(s=>s.minimum_quantity!=null&&+s.quantity_in_stock<=+s.minimum_quantity);
+const st=[['Apartments',ap.length],['Rooms',rm.length],['Avg rooms per apartment',(rm.length/n).toFixed(2)],['Roommates tracked',rr.length],['Currently living in',cur.length],['Avg roommates per apartment',(rr.length/n).toFixed(2)],['Supply items',su.length],['At/below minimum stock',low.length],['Inventory transactions',tx.length]];
+out('<h2>Dashboard</h2><div class="stats">'+st.map(([a,b])=>`<div class="card"><span class="m">${a}</span><b>${b}</b></div>`).join('')+'</div>');
+out(`<section><h3>Rooms by type</h3>${T(['Type','Count'],cnt(rm,'room_type'))}<h3>Supplies by category</h3>${T(['Category','Count'],cnt(su,'category'))}<h3>Transactions by type</h3>${T(['Type','Count'],cnt(tx,'type'))}<h3>Low stock</h3>${T(['Supply','In stock','Minimum'],low.map(s=>[s.name,s.quantity_in_stock,s.minimum_quantity]))}</section>`)}};
+
+/* ---------- resident ---------- */
+const SL=a=>a.status=='completed'||a.completion_date?'completed':a.status=='skipped'?'skipped':a.due_date&&a.due_date<today?'overdue':'upcoming',
+spent=(b,ex)=>ex.filter(e=>e.expense_date>=b.start_date&&e.expense_date<=b.end_date).reduce((s,e)=>s+ +e.amount,0);
+const me=()=>({roommate_id:S.me.id});
+const R={
+async home(){const[rooms,rms,tk,asg,sup,bud,exp,ls,it,fp,fi]=await Promise.all([TL('room','id,apartment_id,room_type,description'),TL('roommate','id,room_id,first_name,last_name'),TL('cleaning_task','id,name'),TL('task_assignment','id,cleaning_task_id,roommate_id,due_date,completion_date,status',q=>q.eq('roommate_id',S.me.id)),TL('supply','id,name,quantity_in_stock,unit,minimum_quantity'),TL('budget','id,name,amount,start_date,end_date',q=>q.eq('roommate_id',S.me.id)),TL('expense','id,name,amount,expense_date',q=>q.eq('roommate_id',S.me.id).order('expense_date',{ascending:false})),TL('shopping_list','id,name,status,shopping_date',q=>q.eq('roommate_id',S.me.id)),TL('shopping_list_item','shopping_list_id,food_item_id,is_purchased'),TL('food_purchase','id,expense_id,food_item_id,purchase_date,quantity,unit_price',q=>q.order('purchase_date',{ascending:false})),TL('food_item','id,name')]);
+const tb=by(tk),fb=by(fi),eids=new Set(exp.map(e=>e.id)),lids=ls.map(l=>l.id);
+out(`<h2>${esc(S.apt.name)}</h2><p class="m">${esc(S.apt.address)}</p>`);
+out(`<section><h3>Rooms &amp; roommates (view only)</h3>${T(['Room','Description','Roommates'],rooms.map(r=>[r.room_type,r.description,rms.filter(x=>x.room_id==r.id).map(nm).join(', ')||'—']))}</section>`);
+out(`<section><h3>My open cleaning tasks</h3>${T(['Task','Due','Status'],asg.filter(a=>SL(a)=='overdue'||SL(a)=='upcoming').map(a=>[tb[a.cleaning_task_id]?.name,a.due_date||'—',SL(a)]))}</section>`);
+out(`<section><h3>Supplies</h3>${T(['Supply','In stock','Minimum'],sup.map(s=>[s.name,s.quantity_in_stock+' '+s.unit,s.minimum_quantity??'—']))}</section>`);
+out(`<section><h3>My budget</h3>${T(['Budget','Period','Amount','Spent'],bud.map(b=>[b.name,b.start_date+' → '+b.end_date,$f(b.amount),$f(spent(b,exp))]))}<h4>Recent expenses</h4>${T(['Date','Expense','Amount'],exp.slice(0,5).map(e=>[e.expense_date,e.name,$f(e.amount)]))}</section>`);
+out(`<section><h3>Shopping lists</h3>${T(['List','Status','Date','Items bought'],ls.map(l=>{const i=it.filter(x=>x.shopping_list_id==l.id);return[l.name,l.status,l.shopping_date||'—',i.filter(x=>x.is_purchased).length+' / '+i.length]}))}<h4>Recent food purchases</h4>${T(['Date','Item','Qty','Unit price'],fp.filter(p=>eids.has(p.expense_id)).slice(0,5).map(p=>[p.purchase_date,fb[p.food_item_id]?.name,p.quantity,$f(p.unit_price)]))}</section>`)},
+async clean(){const[rooms,rms,tk,sc,asg]=await Promise.all([TL('room','id,apartment_id,room_type,description'),TL('roommate','id,room_id,first_name,last_name'),TL('cleaning_task','id,room_id,name,description,estimated_duration_minutes'),TL('cleaning_schedule','id,cleaning_task_id,frequency,day_of_week'),TL('task_assignment','id,cleaning_task_id,roommate_id,assigned_date,due_date,completion_date,status')]);
+const rb=by(rooms),tb=by(tk),mb=by(rms),c={};asg.forEach(a=>c[SL(a)]=(c[SL(a)]||0)+1);
+out(`<h2>Cleaning &amp; Maintenance</h2><div class="stats">${['completed','upcoming','overdue','skipped'].map(k=>`<div class="card"><span class="m">${k}</span><b>${c[k]||0}</b></div>`).join('')}</div>`);
+out(crud('Cleaning tasks',{t:'cleaning_task',h:['Task','Room','Description','Minutes'],rows:tk,cells:t=>[t.name,rb[t.room_id]?.room_type,t.description,t.estimated_duration_minutes],fields:[{k:'room_id',l:'Room',t:'sel',o:O(rooms,r=>r.room_type+(r.description?' ('+r.description+')':'')),req:1},{k:'name',l:'Name',req:1},{k:'description',l:'Description'},{k:'estimated_duration_minutes',l:'Estimated minutes',t:'number'}]}));
+out(crud('Cleaning schedules',{t:'cleaning_schedule',h:['Task','Frequency','Day'],rows:sc,cells:s=>[tb[s.cleaning_task_id]?.name,s.frequency,s.day_of_week||'—'],fields:[{k:'cleaning_task_id',l:'Task',t:'sel',o:O(tk.filter(t=>!sc.some(s=>s.cleaning_task_id==t.id)),t=>t.name),req:1,add:1},{k:'frequency',l:'Frequency',t:'sel',o:E(['daily','weekly','biweekly','monthly','yearly','other']),req:1},{k:'day_of_week',l:'Day of week',t:'sel',o:E(['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'])}]}));
+out(crud('Task assignments',{t:'task_assignment',h:['Task','Assigned to','Assigned','Due','Completed','Status','State'],rows:asg,cells:a=>[tb[a.cleaning_task_id]?.name,mb[a.roommate_id]&&nm(mb[a.roommate_id]),a.assigned_date,a.due_date||'—',a.completion_date||'—',a.status,SL(a)],fields:[{k:'cleaning_task_id',l:'Task',t:'sel',o:O(tk,t=>t.name),req:1},{k:'roommate_id',l:'Roommate',t:'sel',o:O(rms,nm),req:1},{k:'assigned_date',l:'Assigned date',t:'date',req:1,d:today},{k:'due_date',l:'Due date',t:'date'},{k:'completion_date',l:'Completion date',t:'date'},{k:'status',l:'Status',t:'sel',o:E(['not started','in progress','completed','skipped']),req:1,d:'not started'}]}))},
+async food(){const[fc,fi,ex,fp,ls,it]=await Promise.all([TL('food_category','id,name,description'),TL('food_item','id,food_category_id,name,brand,unit'),TL('expense','id,name,amount,expense_date',q=>q.eq('roommate_id',S.me.id)),TL('food_purchase','id,expense_id,food_item_id,purchase_date,quantity,unit_price,expiration_date'),TL('shopping_list','id,roommate_id,name,shopping_date,status',q=>q.eq('roommate_id',S.me.id)),TL('shopping_list_item','shopping_list_id,food_item_id,quantity_needed,is_purchased,notes')]);
+const cb=by(fc),ib=by(fi),eb=by(ex),lb=by(ls),pu=fp.filter(p=>eb[p.expense_id]),its=it.filter(i=>lb[i.shopping_list_id]);
+out('<h2>Food &amp; Shopping</h2>');
+out(crud('Food categories (shared)',{t:'food_category',h:['Name','Description'],rows:fc,cells:c=>[c.name,c.description],fields:[{k:'name',l:'Name',req:1},{k:'description',l:'Description'}]}));
+out(crud('Food items (shared)',{t:'food_item',h:['Name','Brand','Unit','Category'],rows:fi,cells:i=>[i.name,i.brand,i.unit,cb[i.food_category_id]?.name],fields:[{k:'food_category_id',l:'Category',t:'sel',o:O(fc,c=>c.name),req:1},{k:'name',l:'Name',req:1},{k:'brand',l:'Brand',req:1},{k:'unit',l:'Unit',req:1}]}));
+out(crud('My food purchases',{t:'food_purchase',h:['Date','Item','Qty','Unit price','Total','Expires','Expense'],rows:pu,cells:p=>[p.purchase_date,ib[p.food_item_id]?.name,p.quantity,$f(p.unit_price),$f(p.quantity*p.unit_price),p.expiration_date||'—',eb[p.expense_id]?.name],fields:[{k:'expense_id',l:'Linked expense',t:'sel',o:O(ex,e=>e.expense_date+' '+e.name+' '+$f(e.amount)),req:1},{k:'food_item_id',l:'Food item',t:'sel',o:O(fi,i=>i.name+' ('+i.brand+')'),req:1},{k:'purchase_date',l:'Purchase date',t:'date',req:1,d:today},{k:'quantity',l:'Quantity',t:'number',req:1},{k:'unit_price',l:'Unit price',t:'number',req:1},{k:'expiration_date',l:'Expiration',t:'date'}],fixed:{}}));
+out(crud('My shopping lists',{t:'shopping_list',h:['List','Date','Status'],rows:ls,cells:l=>[l.name,l.shopping_date||'—',l.status],fixed:me(),fields:[{k:'name',l:'Name',req:1},{k:'shopping_date',l:'Shopping date',t:'date'},{k:'status',l:'Status',t:'sel',o:E(['active','completed','archived']),req:1,d:'active'}]}));
+out(crud('Shopping list items',{t:'shopping_list_item',pk:['shopping_list_id','food_item_id'],h:['List','Item','Needed','Bought','Notes'],rows:its,cells:i=>[lb[i.shopping_list_id]?.name,ib[i.food_item_id]?.name,i.quantity_needed+' '+(ib[i.food_item_id]?.unit||''),i.is_purchased?'Yes':'No',i.notes],fields:[{k:'shopping_list_id',l:'List',t:'sel',o:O(ls,l=>l.name),req:1,add:1},{k:'food_item_id',l:'Food item',t:'sel',o:O(fi,i=>i.name+' ('+i.brand+')'),req:1,add:1},{k:'quantity_needed',l:'Quantity needed',t:'number',req:1},{k:'is_purchased',l:'Purchased',t:'chk'},{k:'notes',l:'Notes'}]}))},
+async fin(){const[bud,ex,ec]=await Promise.all([TL('budget','id,roommate_id,name,amount,start_date,end_date',q=>q.eq('roommate_id',S.me.id)),TL('expense','id,roommate_id,expense_category_id,name,amount,expense_date,payment_method,notes',q=>q.eq('roommate_id',S.me.id).order('expense_date',{ascending:false})),TL('expense_category','id,name,description')]);const cb=by(ec);
+out('<h2>Personal Finances</h2>');
+out(`<section><h3>Spending vs budget</h3>${T(['Budget','Period','Budget','Spent','Remaining'],bud.map(b=>{const s=spent(b,ex);return[b.name,b.start_date+' → '+b.end_date,$f(b.amount),$f(s),$f(b.amount-s)]}))}</section>`);
+out(crud('My budgets',{t:'budget',h:['Name','Start','End','Amount'],rows:bud,cells:b=>[b.name,b.start_date,b.end_date,$f(b.amount)],fixed:me(),fields:[{k:'name',l:'Name',req:1},{k:'amount',l:'Amount',t:'number',req:1},{k:'start_date',l:'Start date',t:'date',req:1},{k:'end_date',l:'End date',t:'date',req:1}]}));
+out(crud('My expenses',{t:'expense',h:['Date','Expense','Category','Amount','Payment','Notes'],rows:ex,cells:e=>[e.expense_date,e.name,cb[e.expense_category_id]?.name,$f(e.amount),e.payment_method,e.notes],fixed:me(),fields:[{k:'name',l:'Description',req:1},{k:'expense_category_id',l:'Category',t:'sel',o:O(ec,c=>c.name),req:1},{k:'amount',l:'Amount',t:'number',req:1},{k:'expense_date',l:'Date',t:'date',req:1,d:today},{k:'payment_method',l:'Payment method',t:'sel',o:E(['cash','debit card','credit card','digital wallet','gift card','other']),req:1},{k:'notes',l:'Notes'}]}));
+out(crud('Expense categories (shared)',{t:'expense_category',h:['Name','Description'],rows:ec,cells:c=>[c.name,c.description],fields:[{k:'name',l:'Name',req:1},{k:'description',l:'Description'}]}))},
+async sup(){const[su,tx,rms]=await Promise.all([TL('supply','id,apartment_id,name,category,quantity_in_stock,unit,minimum_quantity'),TL('inventory_transaction','id,supply_id,roommate_id,transaction_date,type,quantity_changed,notes',q=>q.order('transaction_date',{ascending:false})),TL('roommate','id,first_name,last_name')]);
+const sb2=by(su),mb=by(rms),low=su.filter(s=>s.minimum_quantity!=null&&+s.quantity_in_stock<=+s.minimum_quantity);
+out(`<h2>Supplies &amp; Inventory</h2><div class="stats"><div class="card"><span class="m">Supply items</span><b>${su.length}</b></div><div class="card"><span class="m">At/below minimum</span><b class="${low.length?'low':''}">${low.length}</b></div></div>`);
+out(crud('Current supplies',{t:'supply',h:['Supply','Category','In stock','Unit','Minimum'],rows:su,cells:s=>[s.name,s.category,s.quantity_in_stock,s.unit,s.minimum_quantity??'—'],fixed:{apartment_id:S.apt.id},fields:[{k:'name',l:'Name',req:1},{k:'category',l:'Category',t:'sel',o:E(['cleaning','laundry','paper product','kitchen','bathroom','other']),req:1},{k:'quantity_in_stock',l:'Quantity in stock',t:'number',req:1},{k:'unit',l:'Unit',req:1},{k:'minimum_quantity',l:'Minimum quantity',t:'number'}]}));
+out(crud('Inventory transactions',{t:'inventory_transaction',h:['Date','Supply','Type','Change','By','Notes'],rows:tx,cells:t=>[t.transaction_date,sb2[t.supply_id]?.name,t.type,t.quantity_changed,mb[t.roommate_id]&&nm(mb[t.roommate_id]),t.notes],fixed:me(),fields:[{k:'supply_id',l:'Supply',t:'sel',o:O(su,s=>s.name),req:1,add:1},{k:'transaction_date',l:'Date',t:'date',req:1,d:today},{k:'type',l:'Type',t:'sel',o:E(['purchase','usage','disposal','adjustment','other']),req:1},{k:'quantity_changed',l:'Quantity changed (negative for usage)',t:'number',req:1},{k:'notes',l:'Notes'}]}))}};
+sb.auth.onAuthStateChange(ev=>{if(ev=='SIGNED_OUT'){$('#app').hidden=true;$('#login').hidden=false}});start();
+</script></body></html>
